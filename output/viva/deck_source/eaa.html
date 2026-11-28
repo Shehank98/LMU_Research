@@ -1,0 +1,80 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="common.css"><script src="common.js"></script>
+<style>
+.tile { position:absolute; width:170px; height:170px; border-radius:8px; }
+.lab { position:absolute; width:170px; text-align:center; font-size:18px; font-weight:700; color:#16263A; }
+.pv { position:absolute; width:150px; height:150px; border-radius:8px; }
+.plab { position:absolute; width:190px; text-align:center; font-size:17px; color:#1C2733; }
+.iou { position:absolute; width:190px; text-align:center; font-size:30px; font-weight:700; color:#16263A; }
+.eq { position:absolute; left:48px; top:575px; font-size:26px; color:#16263A; font-weight:700; }
+.gauge { position:absolute; left:740px; top:560px; width:480px; height:22px; border-radius:11px;
+  background: linear-gradient(90deg, #e11d48 0%, #e11d48 33.3%, #D98A2B 33.3%, #D98A2B 66.6%, #2A9D8F 66.6%, #2A9D8F 100%); }
+.tick { position:absolute; top:590px; font-size:15px; color:#5A6675; }
+.needle { position:absolute; top:548px; width:4px; height:46px; background:#16263A; border-radius:2px; }
+.verdict { position:absolute; left:740px; top:625px; width:480px; height:52px; border-radius:10px; color:#fff; font-size:22px; font-weight:700; display:flex; align-items:center; justify-content:center; }
+.case { position:absolute; left:48px; top:120px; font-size:20px; color:#5A6675; }
+</style></head><body>
+<div class="abs title">EAA-IoU: do the three networks agree?</div>
+<div class="case" id="case"></div>
+<div id="row"></div>
+<div id="pairs"></div>
+<div class="eq" id="eq"></div>
+<div class="gauge" id="gauge"></div>
+<div class="tick" id="tk0" style="left:740px">0</div><div class="tick" id="tk1" style="left:886px">0.10 alert</div>
+<div class="tick" id="tk2" style="left:1046px">0.20 strong</div><div class="tick" id="tk3" style="left:1196px">0.30</div>
+<div class="needle" id="needle"></div>
+<div class="verdict" id="verdict"></div>
+<script>
+const NETS = ['CNN','InceptionV3','Xception'];
+const PAIRS = [['CNN','Xception'],['CNN','InceptionV3'],['Xception','InceptionV3']];
+const CASES = {163:{iou:[0.025,0.028,0.809], eaa:0.287, txt:'Case A: glioma, ensemble correct (92.0% confidence)', v:'Strong agreement', col:'#2A9D8F'},
+               0:{iou:[0,0,0], eaa:0.000, txt:'Case B: glioma, ensemble wrong (said meningioma, 40.1% confidence)', v:'Alert: send for radiologist review', col:'#e11d48'}};
+const row = $('row'), pr = $('pairs');
+for (const id of [163, 0]) {
+  NETS.forEach((n,i)=>{ const x = 48 + i*190;
+    row.insertAdjacentHTML('beforeend', `<img class="tile" id="h${id}${i}" src="assets/cam_${n}_${id}.png" style="left:${x}px;top:170px;opacity:0">
+     <img class="tile" id="m${id}${i}" src="assets/maskv_${n}_${id}.png" style="left:${x}px;top:170px;opacity:0">`); });
+  PAIRS.forEach((p,i)=>{ const x = 660 + i*205;
+    pr.insertAdjacentHTML('beforeend', `<img class="pv" id="p${id}${i}" src="assets/ovl_${p[0]}_${p[1]}_${id}.png" style="left:${x+20}px;top:170px;opacity:0">
+     <div class="plab" id="pl${id}${i}" style="left:${x}px;top:328px;opacity:0">${p[0]} vs ${p[1]}</div>
+     <div class="iou" id="iv${id}${i}" style="left:${x}px;top:360px;opacity:0"></div>`); });
+}
+NETS.forEach((n,i)=> row.insertAdjacentHTML('beforeend', `<div class="lab" id="nl${i}" style="left:${48+i*190}px;top:348px">${n}</div>`));
+row.insertAdjacentHTML('beforeend', `<div class="abs small" id="thr" style="left:48px;top:385px;width:560px;font-size:19px;color:#1C2733"></div>
+  <div class="abs small" id="legend" style="left:660px;top:420px;width:600px;font-size:16px">
+  <span style="color:#3B6FB6">■</span> first model only &nbsp; <span style="color:#E07B39">■</span> second model only &nbsp; <span style="color:#999">■</span> both = overlap</div>`);
+const SCENES = [[163, 0.0, 8.6], [0, 8.6, 17.2]];
+function scene(id, t0, end, t) {
+  const c = CASES[id], lt = t - t0, on = t >= t0 && t < end;
+  const vis = on ? 1 - prog(t, end - 0.4, end) : 0;
+  NETS.forEach((n,i)=>{
+    $('h'+id+i).style.opacity = vis * prog(lt, 0.2+i*0.2, 0.6+i*0.2) * (1 - prog(lt, 1.8, 2.5));
+    $('m'+id+i).style.opacity = vis * prog(lt, 1.8, 2.5);
+  });
+  PAIRS.forEach((p,i)=>{
+    const a = 2.7 + i*0.9;
+    $('p'+id+i).style.opacity = vis * prog(lt, a, a+0.4);
+    $('pl'+id+i).style.opacity = vis * prog(lt, a, a+0.4);
+    $('iv'+id+i).textContent = 'IoU ' + (c.iou[i] * prog(lt, a+0.2, a+0.8)).toFixed(3);
+    $('iv'+id+i).style.opacity = vis * prog(lt, a+0.1, a+0.4);
+  });
+  return {on, lt, c, end, vis};
+}
+window.render = (t) => {
+  const res = SCENES.map(s => scene(s[0], s[1], s[2], t));
+  const S = res[0].on ? res[0] : res[1];
+  const lt = S.lt, c = S.c, vis = S.vis;
+  $('case').textContent = c.txt; $('case').style.opacity = prog(lt, 0, 0.4) * vis;
+  NETS.forEach((n,i)=> $('nl'+i).style.opacity = prog(t, 0.3, 0.8));
+  $('thr').innerHTML = lt < 1.8 ? 'Grad-CAM heatmap of each network' : 'Keep only pixels ≥ 0.5: the region each network relies on';
+  $('thr').style.opacity = prog(lt, 0.3, 0.7) * vis;
+  $('legend').style.opacity = prog(lt, 2.7, 3.1) * vis;
+  $('eq').innerHTML = `EAA-IoU = mean of the three = <span style="color:${c.col}">${c.eaa.toFixed(3)}</span>`;
+  $('eq').style.opacity = prog(lt, 5.6, 6.0) * vis;
+  ['gauge','tk0','tk1','tk2','tk3'].forEach(k => $(k).style.opacity = prog(t, 5.8, 6.2));
+  const x = 740 + Math.min(c.eaa, 0.3) / 0.3 * 480 * prog(lt, 6.0, 6.8);
+  $('needle').style.left = (x - 2) + 'px'; $('needle').style.opacity = prog(t, 5.8, 6.2);
+  $('verdict').textContent = c.v; $('verdict').style.background = c.col;
+  $('verdict').style.opacity = prog(lt, 6.6, 7.0) * vis;
+};
+render(0);
+</script></body></html>

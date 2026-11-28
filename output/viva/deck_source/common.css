@@ -1,0 +1,11 @@
+@font-face { font-family: Carlito; src: local('Carlito'); }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1280px; height: 720px; overflow: hidden; background: #ffffff; font-family: Carlito, Calibri, sans-serif; color: #1C2733; }
+.abs { position: absolute; }
+.title { font-family: Caladea, Cambria, serif; font-weight: 700; color: #16263A; font-size: 34px; left: 48px; top: 26px; }
+.sub { color: #5A6675; font-size: 18px; left: 50px; top: 74px; }
+.box { border-radius: 10px; color: #fff; font-weight: 700; display: flex; align-items: center; justify-content: center; text-align: center; }
+.navy { background: #1E3A5F; } .teal { background: #2A9D8F; } .orange { background: #D98A2B; } .ink { background: #16263A; }
+.cap { font-size: 22px; color: #1C2733; }
+.small { font-size: 16px; color: #5A6675; }
+img.mri { border-radius: 10px; }

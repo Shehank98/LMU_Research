@@ -1,0 +1,59 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="common.css"><script src="common.js"></script>
+<style>
+.card { position:absolute; left:470px; width:420px; height:72px; border-radius:10px; background:#F2F5F8; border-left:8px solid #1E3A5F; padding:10px 16px; }
+.card.cl { border-left-color:#2A9D8F; }
+.card .nm { font-weight:700; font-size:20px; color:#16263A; }
+.card .kind { font-size:14px; color:#5A6675; }
+.bar { position:absolute; left:16px; right:120px; bottom:12px; height:10px; border-radius:5px; background:#DDE3EA; overflow:hidden; }
+.fill { height:100%; width:0; background:#e11d48; border-radius:5px; }
+.vote { position:absolute; right:14px; top:16px; font-weight:700; font-size:20px; color:#e11d48; }
+.chip { position:absolute; z-index:5; width:26px; height:26px; border-radius:50%; background:#e11d48; }
+svg { position:absolute; left:0; top:0; }
+</style></head><body>
+<div class="abs title" id="t1">From one MRI slice to one decision</div>
+<div class="abs sub" id="t2">Six predictors vote on every image</div>
+<img id="mri" class="abs mri" src="assets/mri_163.png" style="left:60px;top:250px;width:250px;height:250px">
+<div id="mrilab" class="abs small" style="left:60px;top:512px;width:250px;text-align:center">Test MRI (true class: glioma)</div>
+<svg width="1280" height="720" id="lines"></svg>
+<div id="cards"></div>
+<div id="tally" class="abs box ink" style="left:960px;top:230px;width:270px;height:150px;flex-direction:column;font-size:22px">
+  <div>Majority vote</div><div id="cnt" style="font-size:46px;margin-top:6px">0 / 6</div><div style="font-size:18px;font-weight:400;color:#cfd8e3">votes for glioma</div></div>
+<div id="final" class="abs box teal" style="left:960px;top:410px;width:270px;height:120px;flex-direction:column;font-size:30px">
+  <div>Glioma</div><div style="font-size:18px;font-weight:400">ensemble confidence 92.0%</div></div>
+<div id="foot" class="abs cap" style="left:470px;top:650px;width:760px">3 deep networks + 3 classical soft votes on their features</div>
+<script>
+const P = [
+  ['Custom CNN','Deep network, 256 px',0.679,false],
+  ['InceptionV3','Deep network, 256 px',0.975,false],
+  ['Xception','Deep network, 256 px',0.930,false],
+  ['CNN features','RF + DT + SVM soft vote',0.958,true],
+  ['InceptionV3 features','RF + DT + SVM soft vote',0.993,true],
+  ['Xception features','RF + DT + SVM soft vote',0.988,true]];
+const cards = $('cards'), svg = $('lines');
+P.forEach((p,i)=>{
+  const y = 118 + i*86;
+  cards.insertAdjacentHTML('beforeend', `<div class="card ${p[3]?'cl':''}" id="c${i}" style="top:${y}px">
+   <div class="nm">${p[0]}</div><div class="kind">${p[1]}</div>
+   <div class="bar"><div class="fill" id="f${i}"></div></div><div class="vote" id="v${i}">${(p[2]*100).toFixed(1)}%</div></div>
+   <div class="chip" id="ch${i}"></div>`);
+  svg.insertAdjacentHTML('beforeend', `<path id="l${i}" d="M312 375 C 390 375, 390 ${y+36}, 466 ${y+36}" stroke="#9AA5B8" stroke-width="2.5" fill="none"/>`);
+});
+window.render = (t) => {
+  show('t1', t, 0); show('t2', t, 0.2); show('mri', t, 0.2, 0.6, 20); show('mrilab', t, 0.5);
+  P.forEach((p,i)=>{
+    const a = 1.0 + i*0.25;
+    const l = $('l'+i), L = l.getTotalLength(); l.style.strokeDasharray = L; l.style.strokeDashoffset = L*(1-prog(t,a,a+0.6));
+    show('c'+i, t, a+0.3, 0.5, 0, null);
+    $('f'+i).style.width = (p[2]*100*prog(t, 3.0+i*0.35, 3.0+i*0.35+0.7)) + '%';
+    $('v'+i).style.opacity = prog(t, 3.4+i*0.35, 3.8+i*0.35);
+    const c = $('ch'+i), k = prog(t, 5.6+i*0.18, 6.2+i*0.18);
+    const y = 118 + i*86 + 23;
+    c.style.left = lerp(898, 948, k) + 'px'; c.style.top = lerp(y, 292, k) + 'px';
+    c.style.opacity = (t>5.6+i*0.18) ? (1 - prog(k, 0.75, 1.0)) : 0;
+  });
+  let n = 0; P.forEach((p,i)=>{ if (t >= 6.2+i*0.18) n++; });
+  $('cnt').textContent = n + ' / 6';
+  show('tally', t, 5.0); show('final', t, 7.4, 0.6, 20); show('foot', t, 1.6);
+};
+render(0);
+</script></body></html>

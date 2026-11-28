@@ -1,0 +1,81 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="common.css"><script src="common.js"></script>
+<style>
+body { background:#F2F5F8; }
+.win { position:absolute; left:90px; top:92px; width:1100px; height:560px; border-radius:12px; background:#fff; overflow:hidden;
+  box-shadow: 0 12px 40px rgba(22,38,58,.18); }
+.bar { height:34px; background:#E6EBF1; display:flex; align-items:center; gap:7px; padding-left:14px; }
+.dot { width:11px; height:11px; border-radius:50%; background:#c5ced9; }
+.url { margin-left:18px; background:#fff; border-radius:6px; padding:3px 12px; font-size:13px; color:#5A6675; width:420px; }
+.view { position:absolute; left:0; top:34px; width:1100px; height:526px; overflow:hidden; }
+.shot { position:absolute; left:0; width:1100px; }
+.hl { position:absolute; border:4px solid #D98A2B; border-radius:10px; box-shadow:0 0 0 4000px rgba(22,38,58,.18); }
+.cursor { position:absolute; width:26px; height:26px; z-index:20; }
+.ripple { position:absolute; width:46px; height:46px; border-radius:50%; border:3px solid #2A9D8F; z-index:19; }
+.cap { position:absolute; left:90px; top:20px; font-size:28px; font-weight:700; color:#16263A; font-family:Caladea, Cambria, serif; }
+.cap2 { position:absolute; left:92px; top:58px; font-size:18px; color:#5A6675; }
+.step { position:absolute; left:90px; top:668px; font-size:24px; font-weight:700; color:#16263A; }
+.step b { color:#2A9D8F; }
+</style></head><body>
+<div class="cap">NeuroScan in use</div>
+<div class="cap2">React front end · FastAPI back end · the six predictors, Grad-CAM and EAA-IoU on every upload</div>
+<div class="win"><div class="bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="url" id="url">neuroscan / diagnose</span></div>
+  <div class="view" id="view">
+    <img class="shot" id="s1" src="assets/ns_alert.png">
+    <img class="shot" id="s2" src="assets/ns_patients.png">
+    <img class="shot" id="s3" src="assets/ns_patient_P-0005.png">
+    <div class="hl" id="hl"></div>
+  </div></div>
+<svg class="cursor" id="cur" viewBox="0 0 24 24"><path d="M3 2 L3 20 L8 15 L11.5 22 L14.5 20.6 L11 13.8 L18 13.8 Z" fill="#16263A" stroke="#fff" stroke-width="1.4"/></svg>
+<div class="ripple" id="rip"></div>
+<div class="step" id="step"></div>
+<script>
+const S = 1100/1920;           // screenshot pixels -> window pixels
+const VX = 90, VY = 92+34;     // view origin on the canvas
+// scenes: [start, end, shot, scrollFrom, scrollTo, highlight rect in screenshot px or null, caption, url]
+const SC = [
+  [0.0, 4.2, 's1', 0, 0, [845, 625, 905, 150], '1. Upload an MRI: <b>six predictors vote</b>, low agreement raises an alert', 'neuroscan / diagnose'],
+  [4.2, 7.6, 's1', 0, 1060, [130, 1100, 1660, 560], '2. <b>Grad-CAM</b> shows where each network looked, with the pairwise IoU', 'neuroscan / diagnose'],
+  [7.6, 10.8, 's2', 0, 220, [132, 905, 1660, 80], '3. <b>Patients</b>: every patient, last result and review status', 'neuroscan / patients'],
+  [10.8, 13.3, 's3', 0, 640, [125, 872, 1670, 62], '4. Patient record: <b>scan history</b> with every saved analysis', 'neuroscan / patients / P-0005'],
+  [13.3, 16.0, 's3', 640, 1640, [125, 1735, 655, 660], '5. The radiologist <b>confirms or corrects</b> the AI result', 'neuroscan / patients / P-0005'],
+];
+// cursor path: [time, x, y] in canvas px; clicks at given times
+const CUR = [[0.0, 700, 600], [0.9, 330, 330], [1.3, 330, 330], [2.2, 1000, 330], [7.0, 1000, 330], [7.4, 498, 137], [7.6, 498, 137],
+  [8.6, 300, 600], [10.3, 300, 600], [10.6, 300, 605], [11.6, 700, 292], [13.4, 700, 292], [14.6, 300, 560], [16, 300, 560]];
+const CLICKS = [1.3, 7.55, 10.6];
+function curPos(t) {
+  for (let i = 0; i < CUR.length - 1; i++) {
+    const [t0, x0, y0] = CUR[i], [t1, x1, y1] = CUR[i+1];
+    if (t <= t1) { const k = prog(t, t0, t1); return [lerp(x0, x1, k), lerp(y0, y1, k)]; }
+  }
+  return CUR[CUR.length-1].slice(1);
+}
+window.render = (t) => {
+  let cur = SC[0];
+  SC.forEach(s => { if (t >= s[0]) cur = s; });
+  ['s1','s2','s3'].forEach(id => {
+    const el = $(id); let o = 0;
+    SC.forEach((s, k) => { if (s[2] !== id) return; const prev = k > 0 && SC[k-1][2] === id, next = k < SC.length-1 && SC[k+1][2] === id;
+      o = Math.max(o, (prev ? (t >= s[0] ? 1 : 0) : prog(t, s[0], s[0]+0.4)) * (next ? (t < s[1] ? 1 : 0) : 1 - prog(t, s[1]-0.3, s[1]))); });
+    if (id === 's1' && t < 0.4) o = 1;
+    el.style.opacity = o;
+  });
+  const [t0, t1, shot, f, to, r, cap, url] = cur;
+  const scroll = lerp(f, to, prog(t, t0+0.4, t0+1.6));
+  $(shot).style.top = (-scroll*S) + 'px';
+  const h = $('hl');
+  if (r) {
+    h.style.left = (r[0]*S) + 'px'; h.style.top = ((r[1]-scroll)*S) + 'px';
+    h.style.width = (r[2]*S) + 'px'; h.style.height = (r[3]*S) + 'px';
+    h.style.opacity = prog(t, t0+1.5, t0+1.9) * (1 - prog(t, t1-0.4, t1-0.1));
+  }
+  $('step').innerHTML = cap; $('step').style.opacity = prog(t, t0+0.1, t0+0.5) * (1 - prog(t, t1-0.25, t1));
+  $('url').textContent = url;
+  const [cx, cy] = curPos(t); $('cur').style.left = cx + 'px'; $('cur').style.top = cy + 'px';
+  let rp = 0, rs = 0;
+  CLICKS.forEach(c => { if (t >= c && t < c + 0.5) { rp = 1 - (t - c) / 0.5; rs = (t - c) / 0.5; } });
+  const rip = $('rip'); rip.style.opacity = rp; rip.style.left = (cx - 23) + 'px'; rip.style.top = (cy - 23) + 'px';
+  rip.style.transform = `scale(${0.4 + rs})`;
+};
+render(0);
+</script></body></html>

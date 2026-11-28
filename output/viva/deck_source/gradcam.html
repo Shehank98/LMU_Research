@@ -1,0 +1,65 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="common.css"><script src="common.js"></script>
+<style>
+.fm { position:absolute; width:108px; height:108px; border-radius:6px; image-rendering: pixelated; border:2px solid #1E3A5F; }
+.wbar { position:absolute; width:108px; height:10px; background:#DDE3EA; border-radius:5px; overflow:hidden; }
+.wfill { height:100%; background:#D98A2B; width:0; }
+.layer { position:absolute; width:26px; border-radius:4px; background:#1E3A5F; }
+.lab { position:absolute; font-size:18px; color:#1C2733; text-align:center; }
+.step { position:absolute; left:48px; top:640px; font-size:24px; color:#16263A; font-weight:700; }
+.step span { color:#2A9D8F; }
+svg { position:absolute; left:0; top:0; }
+</style></head><body>
+<div class="abs title">Grad-CAM: where did the network look?</div>
+<div class="abs sub">Xception explaining its "glioma" prediction for one test image</div>
+<img id="mri" class="abs mri" src="assets/mri_163.png" style="left:48px;top:200px;width:220px;height:220px">
+<div id="mrilab" class="lab" style="left:48px;top:428px;width:220px">Input MRI</div>
+<div id="layers"></div>
+<div id="laylab" class="lab" style="left:290px;top:428px;width:200px">Xception layers</div>
+<div id="fms"></div>
+<div id="fmlab" class="lab" style="left:520px;top:120px;width:360px">Last layer: 2,048 feature maps (8 × 8)</div>
+<div id="score" class="abs box orange" style="left:1080px;top:250px;width:160px;height:90px;font-size:22px;flex-direction:column">"Glioma"<span style="font-size:16px;font-weight:400">class score</span></div>
+<svg width="1280" height="720" id="arrows"><path id="back" d="M928 480 C 700 640, 260 640, 158 470" stroke="#2A9D8F" stroke-width="3" fill="none" stroke-dasharray="8 7"/><polygon id="backhead" points="150,474 158,458 168,472" fill="#2A9D8F"/></svg>
+<div id="wlab" class="lab" style="left:520px;top:560px;width:360px;color:#D98A2B">weight = average gradient of the score</div>
+<img id="coarse" class="abs" src="assets/cam_coarse.png" style="left:930px;top:400px;width:150px;height:150px;image-rendering:pixelated;border-radius:6px">
+<div id="coarselab" class="lab" style="left:900px;top:556px;width:210px">weighted sum + ReLU (8 × 8)</div>
+<img id="overlay" class="abs mri" src="assets/cam_Xception_163.png" style="left:48px;top:200px;width:220px;height:220px">
+<div class="step" id="step"></div>
+<script>
+const W = [0.86,1.0,0.615,0.864,0.664,0.965];
+const L = $('layers');
+for (let i=0;i<9;i++) L.insertAdjacentHTML('beforeend', `<div class="layer" id="ly${i}" style="left:${300+i*20}px;top:${215+i*8}px;height:${190-i*16}px;opacity:0"></div>`);
+const F = $('fms'), A = $('arrows');
+for (let j=0;j<6;j++) {
+  const x = 520 + (j%3)*124, y = 160 + Math.floor(j/3)*190;
+  F.insertAdjacentHTML('beforeend', `<img class="fm" id="fm${j}" src="assets/fmap_${j}.png" style="left:${x}px;top:${y}px">
+   <div class="wbar" id="wb${j}" style="left:${x}px;top:${y+116}px"><div class="wfill" id="wf${j}"></div></div>`);
+  A.insertAdjacentHTML('beforeend', `<path id="ar${j}" d="M1078 295 C 980 295, 980 ${y+54}, ${x+112} ${y+54}" stroke="#D98A2B" stroke-width="2.5" fill="none" stroke-dasharray="6 6"/>`);
+}
+const steps = [[0.3,'1. The image passes through the network'],[2.6,'2. The last layer keeps a coarse map of <span>where</span> features fire'],
+  [4.8,'3. Gradients tell how much each map <span>raised</span> the glioma score'],[7.4,'4. Weighted sum of the maps, negatives removed'],
+  [9.2,'5. Enlarge to 256 × 256 and overlay on the MRI: <b style="color:#e11d48">red = most influence</b>']];
+window.render = (t) => {
+  show('mri', t, 0.1, 0.5, 20); show('mrilab', t, 0.3);
+  for (let i=0;i<9;i++) $('ly'+i).style.opacity = prog(t, 0.8+i*0.15, 1.1+i*0.15);
+  show('laylab', t, 1.2);
+  for (let j=0;j<6;j++) {
+    const fm=$('fm'+j), a=2.6+j*0.2, mv = prog(t, 7.4, 8.6);
+    fm.style.opacity = prog(t,a,a+0.4) * (1 - mv*0.9);
+    const x = 520 + (j%3)*124, y = 160 + Math.floor(j/3)*190;
+    fm.style.left = lerp(x, 945, mv)+'px'; fm.style.top = lerp(y, 415, mv)+'px';
+    fm.style.transform = `scale(${lerp(1, 0.9, mv)})`;
+    $('wb'+j).style.opacity = prog(t, 5.0, 5.4) * (1-mv);
+    $('wf'+j).style.width = (W[j]*100*prog(t, 5.4+j*0.15, 6.2+j*0.15))+'%';
+    const ar = $('ar'+j); ar.style.opacity = prog(t, 4.8+j*0.12, 5.2+j*0.12) * (1-prog(t, 7.0, 7.5));
+    ar.style.strokeDashoffset = -t*40;
+  }
+  show('fmlab', t, 2.8, 0.5, 10, 7.4); show('score', t, 4.6, 0.5, 10); show('wlab', t, 5.2, 0.5, 10, 7.4);
+  show('coarse', t, 8.2, 0.6, 0); show('coarselab', t, 8.4, 0.5, 10);
+  $('overlay').style.opacity = prog(t, 9.6, 10.6);
+  const bk=$('back'); bk.style.opacity = prog(t, 9.1, 9.5); bk.style.strokeDashoffset = -t*40; $('backhead').style.opacity = prog(t, 9.1, 9.5);
+  $('mrilab').textContent = t < 9.8 ? 'Input MRI' : 'Grad-CAM overlay';
+  let s = ''; steps.forEach(st => { if (t >= st[0]) s = st[1]; }); $('step').innerHTML = s;
+  const k = steps.reduce((acc, st) => t >= st[0] ? st[0] : acc, 0); $('step').style.opacity = prog(t, k, k + 0.4);
+};
+render(0);
+</script></body></html>
